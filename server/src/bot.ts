@@ -2,6 +2,7 @@ import { Telegraf } from "telegraf";
 import { CloudflareClient, DnsRecordPayload } from "./cloudflare";
 import {chatGuard} from "./middlewares/chatGuard";
 import AllowedUser from "./models/AllowedUser";
+import {AiClient} from "./ai";
 
 const validTypes = ["A", "AAAA", "CNAME", "TXT", "MX", "NS", "SRV", "CAA"] as const;
 type DnsType = (typeof validTypes)[number];
@@ -10,11 +11,13 @@ export class TelegramBot {
     private bot: Telegraf;
     private cfClient: CloudflareClient;
     private readonly cfApiAccountId: string;
+    private ai: AiClient;
 
     constructor(token: string, cfApiToken: string, cfApiAccountId: string) {
         this.bot = new Telegraf(token);
         this.cfClient = new CloudflareClient(cfApiToken);
         this.cfApiAccountId = cfApiAccountId;
+        this.ai = new AiClient();
         this.bot.use(chatGuard);
         this.registerCommands();
     }
@@ -194,6 +197,20 @@ export class TelegramBot {
                 await ctx.reply(`Error: ${e.response?.data?.errors?.[0]?.message || e.response?.data?.message || e.message || e}`);
             }
         });
+
+        this.bot.command("ai", async (ctx) => {
+            const message = ctx.message!.text.replace(/^\/ai\s*/, "");
+            if (!message) {
+                return ctx.reply("Example: /ai Can you help me with...?");
+            }
+
+            try {
+                const response = await this.ai.generateResponse(message);
+                await ctx.reply(response!);
+            } catch (e: any) {
+                await ctx.reply(`Error: ${e.response?.data?.errors?.[0]?.message || e.response?.data?.message || e.message || e}`);
+            }
+        })
     }
 
     public launch() {
